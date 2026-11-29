@@ -13,7 +13,7 @@
   (`obscate-mcp proxy -- <cmd>`). Verified: PyPI serves the 0.2.0 wheel + sdist; clean `uvx obscate-mcp@0.2.0
   proxy --help` runs; examples/proxy_demo.py on the PyPI package against the live API (model saw only tokens,
   upstream got real values).
-- MCP registry: PUBLISHED com.obscate/mcp 0.2.0 (latest, 2026-11-29; 0.1.2 and 0.1.1 also listed), DNS-verified via the apex TXT record on obscate.com.
+- MCP registry: PUBLISHED com.obscate/mcp 0.2.1 (latest, 2026-11-29; 0.2.0, 0.1.2 and 0.1.1 also listed), DNS-verified via the apex TXT record on obscate.com.
   Signing key: ~/.config/obscate/mcp-registry-ed25519.pem (0600, outside git). To publish a new version: bump
   server.json + pyproject, upload to PyPI, then `mcp-publisher login dns --domain obscate.com --private-key <hex>`
   and `mcp-publisher publish` from obscate-mcp/. Keep the TXT record in place.
@@ -43,6 +43,13 @@
 
 Nothing in this folder has been uploaded, published or submitted anywhere.
 Every step below needs the owner (Skycast) to do or approve it.
+
+## 0.2.1 (2026-11-29)
+
+All three packages at 0.2.1 (restore_context carried from redact to restore) via Trusted Publishing
+(tags *-v0.2.1, CI green); com.obscate/mcp 0.2.1 latest on the MCP registry. Clean install from PyPI +
+`scripts/live_e2e.py` against production: 27/27, including the lender case (model-written toll-free number
+survives restore).
 
 ## Decisions needed first
 
