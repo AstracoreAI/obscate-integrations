@@ -57,8 +57,13 @@ def main() -> int:
     check("fpe token_map is empty", red["token_map"] == {})
     kv = red.get("key_version")
     check(f"redact returns key_version ({kv!r})", kv is not None)
-    back = post(k1, "/v1/restore-fpe", {"text": red["redacted"], **({"key_version": kv} if kv is not None else {})})
-    check("fpe restore round-trips exactly", back["text"] == TEXT)
+    back = post(k1, "/v1/restore-fpe", {"text": red["redacted"], "restore_context": red.get("restore_context"),
+                                        **({"key_version": kv} if kv is not None else {})})
+    check("fpe restore (with restore_context) round-trips exactly", back["text"] == TEXT)
+    ko = post(k1, "/v1/restore-fpe", {"text": red["redacted"], **({"key_version": kv} if kv is not None else {})})
+    check("fpe restore WITHOUT restore_context leaves card and email as written (protected default)",
+          "4242 4242 4242 4242" not in ko["text"] and "priya.sharma@example.com" not in ko["text"])
+    check("...and flags it: restore_context_missing is true", ko.get("restore_context_missing") is True)
 
     # restore_context: the lender case (a number the model wrote itself must survive)
     lender = "Borrower Ravi Kumar, phone +91 98765 43210, card 4242 4242 4242 4242."
@@ -83,7 +88,8 @@ def main() -> int:
     # JSON, fpe
     payload = {"customer": {"name": "Priya Sharma", "email": "priya.sharma@example.com"}, "qty": 3}
     rj = post(k1, "/v1/redact-json", {"json": payload, "strategy": "fpe"})
-    body = {"json": rj["redacted"], "fpe": True, "type_changes": rj["type_changes"]}
+    body = {"json": rj["redacted"], "fpe": True, "type_changes": rj["type_changes"],
+            "restore_context": rj.get("restore_context")}
     if rj.get("key_version") is not None:
         body["key_version"] = rj["key_version"]
     check("redact-json / restore-json round-trips", post(k1, "/v1/restore-json", body)["json"] == payload)

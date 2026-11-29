@@ -67,6 +67,8 @@ async def run_mcp() -> None:
             args = {"text": r["redacted"], "strategy": strategy}
             if strategy != "fpe":
                 args["token_map"] = r["token_map"]
+            else:
+                args.update(key_version=r.get("key_version"), restore_context=r.get("restore_context"))
             back = data(await c.call_tool("restore", args))
             check(f"restore[{strategy}] round-trips exactly", back["text"] == SAMPLE)
         d = data(await c.call_tool("detect", {"text": SAMPLE}))
@@ -78,8 +80,16 @@ async def run_mcp() -> None:
         check("redact_json keeps shape and removes PII",
               rj["redacted"]["qty"] == 3 and clean(json.dumps(rj["redacted"])))
         bj = data(await c.call_tool("restore_json", {"json": rj["redacted"], "type_changes": rj["type_changes"],
-                                                     "keys_redacted": rj["keys_redacted"]}))
+                                                     "keys_redacted": rj["keys_redacted"],
+                                                     "key_version": rj.get("key_version"),
+                                                     "restore_context": rj.get("restore_context")}))
         check("restore_json round-trips", bj["json"] == payload)
+        # API default since 9a7b940: an fpe restore WITHOUT restore_context leaves structured values
+        # (phones, cards, emails) as written instead of decrypting anything token-shaped.
+        ko = data(await c.call_tool("restore", {"text": rj["redacted"]["customer"]["phone"],
+                                                "key_version": rj.get("key_version")}))
+        check("restore without restore_context leaves a phone as written (protected default)",
+              ko["text"] == rj["redacted"]["customer"]["phone"])
         lr = data(await c.call_tool("redact", {"text": LENDER}))
         check("redact[fpe] returns restore_context", str(lr.get("restore_context", "")).startswith("c1."))
         reply = f"{lr['redacted']} Call our toll-free line {TOLL_FREE}."
