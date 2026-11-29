@@ -272,12 +272,13 @@ agent → redact_json({"json": {"customer": "Ravi Kumar", "email": "ravi@example
                               "phone": "+91 98765 43210", "issue": "double-charged on card 4242 4242 4242 4242"}})
       ← {"redacted": {"customer": "[PERSON:…]", "email": "<email-shaped value>", "phone": "<phone-shaped value>",
                       "issue": "double-charged on card <valid-looking card number>"},
-         "type_changes": [], "keys_redacted": false, …}
+         "type_changes": [], "keys_redacted": false, "key_version": 1, "restore_context": "c1.…", …}
 
 agent → helpdesk.create_ticket(<the redacted object>)        # the tool only sees redacted values
       ← {"ticket": 812, "summary": "Refund for [PERSON:…], reply to <email-shaped value>"}
 
-agent → restore_json({"json": <the tool's reply>, "type_changes": []})
+agent → restore_json({"json": <the tool's reply>, "type_changes": [],
+                     "key_version": 1, "restore_context": "c1.…"})
       ← {"json": {"ticket": 812, "summary": "Refund for Ravi Kumar, reply to ravi@example.com"}}
 ```
 
