@@ -79,4 +79,5 @@ accept it, because the model carries state between tool calls. Only text you
 | `scripts/prod_roundtrip.py` on the live API: fpe (with `key_version`), tokenize and JSON round trips, plus tenant isolation with two accounts (account 2 cannot restore account 1's tokens; hashes differ) | 8/8 passing |
 | Published to PyPI (0.1.0); clean install (`uvx obscate-mcp`, fresh `pip install` of all three, no local source) then `scripts/live_e2e.py` against the live API | 23/23 passing |
 | A **real LLM** (Claude, `claude-haiku-5-5`) in the loop, live API: LangChain wrapper + middleware, LlamaIndex query engine, both example scripts | passing. LlamaIndex needs `anthropic<2` (upstream `llama-index-llms-anthropic` 0.13.0 breaks on anthropic 2.x; pinned in the `examples` extra) |
-| Inside Claude Desktop / Cursor UI | not tested (the stdio protocol path is tested via the MCP SDK client) |
+| Inside **Claude Desktop** (2026-11-29): installed via `uvx obscate-mcp` in `claude_desktop_config.json`, live API, redact → restore from the Chat tab | passing: exact restore. Seen: the sentence-initial word "Email" was tagged PERSON at 0.6 (restored correctly); use `min_confidence` 0.7 or `labels` to avoid |
+| Inside Cursor UI | not tested |
