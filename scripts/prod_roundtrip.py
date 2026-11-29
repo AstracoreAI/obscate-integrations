@@ -93,6 +93,15 @@ def main() -> int:
     if rj.get("key_version") is not None:
         body["key_version"] = rj["key_version"]
     check("redact-json / restore-json round-trips", post(k1, "/v1/restore-json", body)["json"] == payload)
+    # Protected default on the JSON path too: restore-json WITHOUT restore_context must leave a
+    # model-written number alone (this is the check that distinguishes API 9a7b940 from d515f5b).
+    jr = post(k1, "/v1/redact-json", {"json": {"phone": "+91 98765 43210"}, "strategy": "fpe"})
+    jbody = {"json": {"to": jr["redacted"]["phone"], "helpline": "1800 266 3201"}, "fpe": True}
+    if jr.get("key_version") is not None:
+        jbody["key_version"] = jr["key_version"]
+    jko = post(k1, "/v1/restore-json", jbody)["json"]
+    check(f"restore-json WITHOUT restore_context keeps the model's helpline (got {jko['helpline']!r})",
+          jko["helpline"] == "1800 266 3201")
 
     # Tenant isolation: account 2 must not recover account 1's plaintext
     if k2:
