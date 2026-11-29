@@ -1,4 +1,4 @@
-# Publishing and listings — status (updated 2026-11-19)
+# Publishing and listings — status (updated 2026-11-29)
 
 - GitHub: PUBLIC at https://github.com/AstracoreAI/obscate-integrations (main only; MIT; obscate-api stays private).
 - PyPI: langchain-obscate and llama-index-postprocessor-obscate 0.1.0; obscate-mcp 0.1.1 (README: self-hosted "in pilot"),
@@ -9,10 +9,16 @@
   obscate-integrations, workflow release.yml, environment pypi). RELEASED 2026-11-19 via the workflow, with PyPI
   attestations: obscate-mcp 0.1.2, langchain-obscate 0.1.1, llama-index-postprocessor-obscate 0.1.1 (README-only:
   partial-value guidance from the 1,800-reply test); clean `uvx` install of each verified.
-- MCP registry: PUBLISHED com.obscate/mcp 0.1.2 (latest; 0.1.1 also listed) (2026-11-19), DNS-verified via the apex TXT record on obscate.com.
+  RELEASED 2026-11-29 via the workflow (tag obscate-mcp-v0.2.0, commit 0e538ee): obscate-mcp 0.2.0 = proxy mode
+  (`obscate-mcp proxy -- <cmd>`). Verified: PyPI serves the 0.2.0 wheel + sdist; clean `uvx obscate-mcp@0.2.0
+  proxy --help` runs; examples/proxy_demo.py on the PyPI package against the live API (model saw only tokens,
+  upstream got real values).
+- MCP registry: PUBLISHED com.obscate/mcp 0.2.0 (latest, 2026-11-29; 0.1.2 and 0.1.1 also listed), DNS-verified via the apex TXT record on obscate.com.
   Signing key: ~/.config/obscate/mcp-registry-ed25519.pem (0600, outside git). To publish a new version: bump
   server.json + pyproject, upload to PyPI, then `mcp-publisher login dns --domain obscate.com --private-key <hex>`
   and `mcp-publisher publish` from obscate-mcp/. Keep the TXT record in place.
+  mcp-publisher: `brew install mcp-publisher`. macOS LibreSSL can't read the Ed25519 PEM; get the hex with Python:
+  `cryptography` load_pem_private_key(...).private_bytes(Raw, Raw, NoEncryption()).hex() (never print it).
 - punkpeye/awesome-mcp-servers: PR opened — https://github.com/punkpeye/awesome-mcp-servers/pull/20028
 - LangChain docs listing: issue filed https://github.com/langchain-ai/docs/issues/7899 (form fields; labels need a
   maintainer — asked in a comment). Component: middleware (`ObscateMiddleware`), docs https://obscate.com/docs/langchain.
