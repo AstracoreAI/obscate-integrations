@@ -10,9 +10,16 @@ fpe here is a toy reversible encoding ("[EMAIL:hex]"), not FF1. It does model
 key versions: tokens embed the version that made them, redact responses
 return ``key_version``, and restoring under any other version yields a wrong
 value (as real FF1 would), so tests can prove the version is carried through.
+
+Phones under fpe are format-preserving (digits shifted), like real FF1 output,
+so a key-only restore also "decrypts" any phone-shaped number a model wrote
+itself, which is the real-world bug that ``restore_context`` fixes. fpe redact
+responses carry ``restore_context`` ("c1." + fingerprints of the issued
+tokens); restore with it only touches those tokens.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any
@@ -25,7 +32,19 @@ _PATTERNS = [
     ("PHONE", re.compile(r"\+91[ -]?\d{5}[ -]?\d{5}")),
     ("PERSON", re.compile("|".join(re.escape(n) for n in NAMES))),
 ]
-_FPE_TOKEN = re.compile(r"\[(EMAIL|PHONE|PERSON):([0-9a-f]+)\]")
+_FPE_TOKEN = re.compile(r"\[(EMAIL|PERSON):([0-9a-f]+)\]")
+_PHONE = _PATTERNS[1][1]
+_BAD_CTX = "restore_context is not an Obscate restore context"
+
+
+def _fp(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()[:12]
+
+
+def _shift(s: str, k: int) -> str:
+    # digits after the "+91" prefix shifted by k (mod 10): same shape, different number
+    head, tail = s[:3], s[3:]
+    return head + "".join(str((int(c) + k) % 10) if c.isdigit() else c for c in tail)
 
 
 def _spans(text: str):
@@ -48,7 +67,11 @@ class FakeObscate:
         out, cur, ents = [], 0, []
         for s, e, label, val in _spans(text):
             if strategy == "fpe":
-                rep = f"[{label}:{f'{self.key_version}|{val}'.encode().hex()}]"
+                if label == "PHONE":
+                    rep = _shift(val, 4 + self.key_version)
+                else:
+                    rep = f"[{label}:{f'{self.key_version}|{val}'.encode().hex()}]"
+                st.setdefault("fps", []).append(_fp(rep))
             elif strategy in ("tokenize", "synthetic"):
                 if val not in st["seen"]:
                     st["n"][label] = st["n"].get(label, 0) + 1
@@ -66,12 +89,33 @@ class FakeObscate:
         out.append(text[cur:])
         return "".join(out), ents
 
-    def _restore_fpe(self, text: str, version: int | None = None) -> str:
+    def _restore_fpe(self, text: str, version: int | None = None, allowed: set | None = None) -> str:
         v = str(self.key_version if version is None else version)
+        def ok(tok):
+            return allowed is None or _fp(tok) in allowed
         def dec(m):
+            if not ok(m.group(0)):
+                return m.group(0)
             made, _, val = bytes.fromhex(m.group(2)).decode().partition("|")
             return val if made == v else "WRONG-KEY-VERSION"
-        return _FPE_TOKEN.sub(dec, text)
+        def dec_phone(m):
+            # key-only restore cannot tell an issued token from any phone-shaped number
+            return _shift(m.group(0), -(4 + int(v))) if ok(m.group(0)) else m.group(0)
+        return _PHONE.sub(dec_phone, _FPE_TOKEN.sub(dec, text))
+
+    @staticmethod
+    def _parse_ctx(body: dict):
+        """None = key-only restore; a set = only these fingerprints; False = malformed."""
+        rc = body.get("restore_context")
+        if rc is None:
+            return None
+        if not isinstance(rc, str) or not rc.startswith("c1."):
+            return False
+        return set(filter(None, rc[3:].split(",")))
+
+    @staticmethod
+    def _ctx_out(strategy: str, st: dict) -> dict:
+        return {"restore_context": "c1." + ",".join(st.get("fps", []))} if strategy == "fpe" else {}
 
     @staticmethod
     def _restore_map(text: str, token_map: dict) -> str:
@@ -118,7 +162,8 @@ class FakeObscate:
                                              "reversible": body["strategy"] in ("fpe", "tokenize", "synthetic"),
                                              "token_map": st["map"], "entities": ents,
                                              "counts": {"total": len(ents)},
-                                             "key_version": self.key_version})
+                                             "key_version": self.key_version,
+                                             **self._ctx_out(body["strategy"], st)})
         if path == "/v1/detect":
             ents = [{"label": l, "text": v, "start": s, "end": e, "confidence": 0.99}
                     for s, e, l, v in _spans(body["text"])]
@@ -126,8 +171,11 @@ class FakeObscate:
         if path == "/v1/restore":
             return httpx.Response(200, json={"text": self._restore_map(body["text"], body["token_map"])})
         if path == "/v1/restore-fpe":
+            allowed = self._parse_ctx(body)
+            if allowed is False:
+                return httpx.Response(422, json={"detail": _BAD_CTX})
             return httpx.Response(200, json={"text": self._restore_fpe(body["text"],
-                                                                       body.get("key_version"))})
+                                                                       body.get("key_version"), allowed)})
         if path == "/v1/redact-json":
             ents: list = []
 
@@ -140,10 +188,14 @@ class FakeObscate:
                                              "token_map": st["map"], "entities": ents,
                                              "type_changes": [], "pii_in_keys": 0, "keys_redacted": False,
                                              "counts": {"total": len(ents)},
-                                             "key_version": self.key_version})
+                                             "key_version": self.key_version,
+                                             **self._ctx_out(body["strategy"], st)})
         if path == "/v1/restore-json":
             if body.get("fpe"):
-                out = self._walk(body["json"], lambda s: self._restore_fpe(s, body.get("key_version")))
+                allowed = self._parse_ctx(body)
+                if allowed is False:
+                    return httpx.Response(422, json={"detail": _BAD_CTX})
+                out = self._walk(body["json"], lambda s: self._restore_fpe(s, body.get("key_version"), allowed))
             else:
                 out = self._walk(body["json"], lambda s: self._restore_map(s, body["token_map"]))
             return httpx.Response(200, json={"json": out})

@@ -136,9 +136,12 @@ with_obscate(llm, strategy="tokenize", labels=["EMAIL", "PHONE"], min_confidence
   patterns and checksums. Names and places use an NER model and are
   best-effort, so some will get through. Use `labels` and test on your data.
   ([Detectors](https://obscate.com/docs/detectors), [benchmark](https://obscate.com/docs/benchmark).)
-- **fpe caveat.** If the model *invents* a new email, phone or ID that was
-  never redacted, fpe restore cannot tell it from a token and turns it into a
-  different value. Use `tokenize` if your model makes up contact details.
+- **Numbers the model writes itself are left alone** (since 0.2.1). Each fpe
+  redaction returns a `restore_context`, and the wrapper and middleware send
+  it back on restore, so only tokens Obscate issued are decrypted. A helpline
+  or reference number in the model's reply comes back unchanged. Before 0.2.1,
+  a key-only restore could change it: in a lender test, "1800 266 3201" became
+  "5209 286 3201".
 - **Key versions are handled for you.** Each redaction records the
   `key_version` of your account's key, and the wrapper sends it back on
   restore. A round trip keeps working even if Obscate rotates keys mid-call.

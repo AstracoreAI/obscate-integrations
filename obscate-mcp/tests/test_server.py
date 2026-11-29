@@ -176,3 +176,42 @@ def test_restore_context_merge_respects_key_version():
     assert a.merge(RestoreContext("tokenize", {"[B_1]": "y"})).key_version == 1
     with pytest.raises(ValueError):
         a.merge(RestoreContext("tokenize", key_version=2))
+
+
+# --- restore_context: only tokens Obscate issued are restored (0.2.1) -----------------
+AI_NUMBER = "+91 12345 67890"   # a number the model wrote itself; never redacted
+
+
+async def test_restore_context_leaves_model_written_numbers_alone():
+    fake, server = make()
+    async with Client(server) as c:
+        r = data(await c.call_tool("redact", {"text": SECRET_TEXT}))
+        assert r["restore_context"].startswith("c1.")
+        reply = f"{r['redacted']} Helpline: {AI_NUMBER}"
+        args = {"text": reply, "key_version": r["key_version"]}
+        # control: key-only restore corrupts the model's own number (the bug)
+        bad = data(await c.call_tool("restore", args))["text"]
+        assert AI_NUMBER not in bad
+        good = data(await c.call_tool("restore", {**args, "restore_context": r["restore_context"]}))["text"]
+    assert good == f"{SECRET_TEXT} Helpline: {AI_NUMBER}"
+    assert fake.calls[-1][1]["restore_context"] == r["restore_context"]
+
+
+async def test_restore_json_context_leaves_model_written_numbers_alone():
+    _, server = make()
+    payload = {"phone": "+91 98765 43210", "name": "Ravi Kumar"}
+    async with Client(server) as c:
+        r = data(await c.call_tool("redact_json", {"json": payload}))
+        reply = {"to": r["redacted"]["phone"], "helpline": AI_NUMBER}
+        back = data(await c.call_tool("restore_json", {"json": reply, "key_version": r["key_version"],
+                                                       "restore_context": r["restore_context"]}))
+    assert back["json"] == {"to": "+91 98765 43210", "helpline": AI_NUMBER}
+
+
+async def test_tokenize_has_no_restore_context_and_malformed_context_is_reported():
+    _, server = make()
+    async with Client(server) as c:
+        r = data(await c.call_tool("redact", {"text": SECRET_TEXT, "strategy": "tokenize"}))
+        assert "restore_context" not in r
+        bad = await c.call_tool("restore", {"text": "x", "restore_context": "nope"})
+    assert bad.is_error and "restore_context" in bad.content[0].text and "422" in bad.content[0].text

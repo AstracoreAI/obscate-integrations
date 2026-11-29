@@ -60,6 +60,21 @@ def main() -> int:
     back = post(k1, "/v1/restore-fpe", {"text": red["redacted"], **({"key_version": kv} if kv is not None else {})})
     check("fpe restore round-trips exactly", back["text"] == TEXT)
 
+    # restore_context: the lender case (a number the model wrote itself must survive)
+    lender = "Borrower Ravi Kumar, phone +91 98765 43210, card 4242 4242 4242 4242."
+    lr = post(k1, "/v1/redact", {"text": lender, "strategy": "fpe"})
+    rc = lr.get("restore_context")
+    check("fpe redact returns restore_context", isinstance(rc, str) and rc.startswith("c1."))
+    reply = lr["redacted"] + " Call our toll-free line 1800 266 3201."
+    base = {"text": reply, **({"key_version": lr["key_version"]} if lr.get("key_version") is not None else {})}
+    keyonly = post(k1, "/v1/restore-fpe", base)["text"]
+    print(f"        (key-only restore keeps the toll-free number: {'1800 266 3201' in keyonly})")
+    withctx = post(k1, "/v1/restore-fpe", {**base, "restore_context": rc})["text"]
+    check("with restore_context: model's toll-free number survives, real values restored",
+          withctx == lender + " Call our toll-free line 1800 266 3201.")
+    r = c.post("/v1/restore-fpe", json={**base, "restore_context": "nope"}, headers={"x-api-key": k1})
+    check("malformed restore_context -> 422", r.status_code == 422)
+
     # tokenize
     tok = post(k1, "/v1/redact", {"text": TEXT, "strategy": "tokenize"})
     back = post(k1, "/v1/restore", {"text": tok["redacted"], "token_map": tok["token_map"]})

@@ -122,9 +122,12 @@ become bracketed `[PERSON:…]` tokens. Restoring fpe needs only your key.
 in-memory token map. `mask`, `hash` and `partial` are one-way, so the answer
 stays redacted.
 
-**fpe caveat:** an email, phone or ID the model *invents* (never redacted)
-can't be told apart from an fpe token, and restore turns it into a different
-value. Use `tokenize` if that matters.
+**Numbers the model writes itself are left alone** (since 0.2.1). Each fpe
+redaction returns a `restore_context`, and the query engine and postprocessor
+send it back on restore. Only tokens Obscate issued are decrypted, so a
+helpline or reference number in the model's answer comes back unchanged.
+Before 0.2.1, a key-only restore could turn such a number into a different
+one: in a lender test, "1800 266 3201" became "5209 286 3201".
 
 **Key versions are handled for you.** The query engine restores with the
 `key_version` its redaction returned, so a key rotation on Obscate's side

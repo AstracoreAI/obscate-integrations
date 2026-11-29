@@ -21,6 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SAMPLE = "Ravi Kumar (ravi.kumar@example.com, +91 98765 43210) paid with card 4242 4242 4242 4242."
 RAW = ["ravi.kumar@example.com", "98765 43210", "4242 4242 4242 4242"]
+# The lender case: a number the MODEL writes itself must survive restore.
+TOLL_FREE = "1800 266 3201"
+LENDER = "Borrower Ravi Kumar, phone +91 98765 43210, card 4242 4242 4242 4242, asks about EMI."
 results: list[tuple[str, bool]] = []
 
 
@@ -77,6 +80,13 @@ async def run_mcp() -> None:
         bj = data(await c.call_tool("restore_json", {"json": rj["redacted"], "type_changes": rj["type_changes"],
                                                      "keys_redacted": rj["keys_redacted"]}))
         check("restore_json round-trips", bj["json"] == payload)
+        lr = data(await c.call_tool("redact", {"text": LENDER}))
+        check("redact[fpe] returns restore_context", str(lr.get("restore_context", "")).startswith("c1."))
+        reply = f"{lr['redacted']} Call our toll-free line {TOLL_FREE}."
+        back = data(await c.call_tool("restore", {"text": reply, "key_version": lr.get("key_version"),
+                                                  "restore_context": lr.get("restore_context")}))
+        check("restore keeps the model's own toll-free number (lender case)",
+              back["text"] == f"{LENDER} Call our toll-free line {TOLL_FREE}.")
 
 
 # -- LangChain ----------------------------------------------------------------------
@@ -130,6 +140,19 @@ def run_langchain() -> None:
     check("Middleware: tool received the real email", got == ["ravi.kumar@example.com"])
     check("Middleware: LLM never saw it (incl. tool result)", "ravi.kumar@example.com" not in "".join(seen))
 
+    class Lender(BaseChatModel):
+        @property
+        def _llm_type(self):
+            return "lender"
+
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(
+                f"{messages[-1].content} Call our toll-free line {TOLL_FREE}."))])
+
+    out = with_obscate(Lender()).invoke([HumanMessage(LENDER)])
+    check("Runnable: model's own toll-free number survives restore (lender case)",
+          out.content == f"{LENDER} Call our toll-free line {TOLL_FREE}.")
+
     if os.environ.get("ANTHROPIC_API_KEY"):
         from langchain_anthropic import ChatAnthropic
         llm = ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5"), max_tokens=1024)
@@ -169,6 +192,16 @@ def run_llamaindex() -> None:
     pp = ObscatePostprocessor()
     ans = pp.restore(index.as_query_engine(llm=llm, node_postprocessors=[pp]).query("Summarise"))
     check("Postprocessor[fpe]: nodes redacted, answer restored", clean("".join(llm.prompts)) and SAMPLE in ans)
+
+    class Lender(Echo):
+        def complete(self, prompt: str, formatted: bool = False, **kw: Any) -> CompletionResponse:
+            self.prompts.append(prompt)
+            return CompletionResponse(text=f"{prompt}\nCall our toll-free line {TOLL_FREE}.")
+
+    lidx = VectorStoreIndex.from_documents([Document(text=LENDER)], embed_model=MockEmbedding(embed_dim=8))
+    lr = str(ObscateQueryEngine.wrap(lidx.as_query_engine(llm=Lender())).query("What does the borrower ask?"))
+    check("QueryEngine: model's own toll-free number survives restore (lender case)",
+          LENDER in lr and lr.rstrip().endswith(f"Call our toll-free line {TOLL_FREE}."))
 
     if os.environ.get("ANTHROPIC_API_KEY"):
         from llama_index.llms.anthropic import Anthropic

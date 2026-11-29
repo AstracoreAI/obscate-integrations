@@ -64,6 +64,10 @@ class RestoreContext:
     hints: bool = True
     field_map: dict[str, str | None] | None = field(default=None, repr=False)
     key_version: int | None = None   # from the redact response; None = server's current
+    # fpe only: opaque "c1." string from the redact response (keyed fingerprints of the
+    # tokens Obscate issued, no PII). Sent back on restore so ONLY those tokens are
+    # decrypted; a number the model wrote itself is left alone. None = key-only restore.
+    restore_context: str | None = field(default=None, repr=False)
 
     @property
     def reversible(self) -> bool:
@@ -78,8 +82,12 @@ class RestoreContext:
         merged = dict(self.token_map)
         merged.update(other.token_map)
         kv = self.key_version if self.key_version is not None else other.key_version
+        # Two opaque fpe contexts cannot be combined client-side. Keep one only when the
+        # other has none; otherwise drop to key-only restore rather than restore too little.
+        rc = self.restore_context if other.restore_context in (None, self.restore_context) else (
+            other.restore_context if self.restore_context is None else None)
         return RestoreContext(self.strategy, merged, [], False, self.labels,
-                              self.min_confidence, self.hints, self.field_map, kv)
+                              self.min_confidence, self.hints, self.field_map, kv, rc)
 
 
 def _check_strategy(strategy: str) -> None:
@@ -197,6 +205,8 @@ class ObscateClient:
             body = {"text": text, "labels": ctx.labels, "min_confidence": ctx.min_confidence}
             if ctx.key_version is not None:
                 body["key_version"] = ctx.key_version
+            if ctx.restore_context:
+                body["restore_context"] = ctx.restore_context
             return "/v1/restore-fpe", body
         if ctx.strategy in ("tokenize", "synthetic"):
             return "/v1/restore", {"text": text, "token_map": ctx.token_map}
@@ -213,14 +223,17 @@ class ObscateClient:
                 "hints": ctx.hints, "field_map": ctx.field_map}
         if ctx.key_version is not None:
             body["key_version"] = ctx.key_version
+        if ctx.strategy == "fpe" and ctx.restore_context:
+            body["restore_context"] = ctx.restore_context
         return body
 
     @staticmethod
     def _ctx(r: dict, strategy, labels, min_confidence, hints=True, field_map=None) -> RestoreContext:
         kv = r.get("key_version")
+        rc = r.get("restore_context") if strategy == "fpe" else None
         return RestoreContext(strategy, dict(r.get("token_map") or {}), list(r.get("type_changes") or []),
                               bool(r.get("keys_redacted")), labels, min_confidence, hints, field_map,
-                              kv if isinstance(kv, int) else None)
+                              kv if isinstance(kv, int) else None, rc if isinstance(rc, str) else None)
 
     # -- sync API ---------------------------------------------------------------
     def redact(self, text: str, strategy: str = "fpe", labels: list[str] | None = None,

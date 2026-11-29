@@ -291,11 +291,15 @@ left out, the current version is used.
 
 **If you store redacted text to restore later**, store `key_version` with it.
 
-**fpe caveat:** an email, phone number or ID that a model *invents*, which
-was never redacted, is indistinguishable from an fpe token. `restore` will
-decrypt it into a different value. Restore only text whose structured values
-came from your own redaction. If that matters, use `tokenize`, which only
-replaces tokens that appear in the map. See [strategies](https://obscate.com/docs/strategies).
+**Pass `restore_context` back with fpe** (since 0.2.1). `redact` and
+`redact_json` return a `restore_context` (an opaque `c1.` string with no PII).
+Give it to `restore` / `restore_json` and only tokens Obscate issued are
+decrypted, so a number the model wrote itself (a helpline, a reference) comes
+back unchanged. Without it, restore is key-only: an email, phone or ID the
+model *invents* looks like an fpe token and is turned into a different value
+(in a lender test, "1800 266 3201" became "5209 286 3201"). Proxy mode
+restores from its own session map and never had this problem. See
+[strategies](https://obscate.com/docs/strategies).
 
 ## Privacy
 

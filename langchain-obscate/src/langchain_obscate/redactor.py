@@ -99,7 +99,7 @@ class ObscateRedactor:
         self.min_confidence = min_confidence
         self.redact_system = redact_system
         self.client = client or ObscateClient(api_key=api_key, base_url=base_url,
-                                              user_agent="langchain-obscate/0.1.1")
+                                              user_agent="langchain-obscate/0.2.1")
 
     def __repr__(self) -> str:
         return f"ObscateRedactor(strategy={self.strategy!r}, client={self.client!r})"
@@ -157,7 +157,8 @@ class ObscateRedactor:
     def _reply_ctx(ctx: RestoreContext) -> RestoreContext:
         # type_changes/keys_redacted describe the *input* payload's paths, not the reply's.
         return RestoreContext(ctx.strategy, ctx.token_map, [], False, ctx.labels,
-                              ctx.min_confidence, ctx.hints, ctx.field_map, ctx.key_version)
+                              ctx.min_confidence, ctx.hints, ctx.field_map, ctx.key_version,
+                              ctx.restore_context)
 
     # -- plain values (str / dict / list) -----------------------------------------
     def redact_value(self, value: Any) -> tuple[Any, RestoreContext]:

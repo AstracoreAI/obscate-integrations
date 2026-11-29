@@ -206,3 +206,38 @@ def test_key_version_carried_through_round_trip(client, model, fake, as_messages
     assert (out.content if as_messages else out) == f"Echo: {SECRET}"
     restore_calls = [b for p, b in fake.calls if p.startswith("/v1/restore")]
     assert restore_calls and all(b.get("key_version") == 1 for b in restore_calls)
+
+
+# --- restore_context: only tokens Obscate issued are restored (0.2.1) -----------------
+AI_NUMBER = "+91 12345 67890"   # a number the model wrote itself; never redacted
+
+
+class HelplineModel(RecordingModel):
+    """Echoes, then adds a phone number of its own (like a lender's toll-free line)."""
+    def _generate(self, messages, stop=None, run_manager=None, **kw) -> ChatResult:
+        r = super()._generate(messages, stop, run_manager, **kw)
+        m = r.generations[0].message
+        return ChatResult(generations=[ChatGeneration(message=AIMessage(f"{m.content} Helpline: {AI_NUMBER}"))])
+
+
+def test_restore_context_leaves_model_written_numbers_alone(client, fake):
+    out = ObscateRedaction(HelplineModel(seen=[]), client=client).invoke([HumanMessage(SECRET)])
+    assert out.content == f"Echo: {SECRET} Helpline: {AI_NUMBER}"
+    sent = [b for p, b in fake.calls if p.startswith("/v1/restore")]
+    assert sent and all(b.get("restore_context", "").startswith("c1.") for b in sent)
+
+
+def test_without_restore_context_the_model_number_would_be_corrupted(client):
+    # control for the test above: proves the fake reproduces the real bug
+    r = ObscateRedactor(client=client)
+    red, ctx = r.redact_messages([HumanMessage(SECRET)])
+    ctx.restore_context = None
+    back = r.restore_message(AIMessage(f"{red[0].content} Helpline: {AI_NUMBER}"), ctx)
+    assert AI_NUMBER not in back.content
+
+
+def test_string_input_and_async_carry_restore_context(client):
+    import asyncio
+    safe = ObscateRedaction(HelplineModel(seen=[]), client=client)
+    assert safe.invoke(SECRET).content.endswith(f"Helpline: {AI_NUMBER}")
+    assert asyncio.run(safe.ainvoke([HumanMessage(SECRET)])).content.endswith(f"Helpline: {AI_NUMBER}")

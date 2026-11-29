@@ -162,3 +162,40 @@ def test_key_version_carried_through_round_trip(index, client, fake):
     resp = qe.query("What did Ravi Kumar ask?")
     assert "ravi@example.com" in str(resp) and "WRONG-KEY-VERSION" not in str(resp)
     assert [b.get("key_version") for p, b in fake.calls if p == "/v1/restore-fpe"] == [1]
+
+
+# --- restore_context: only tokens Obscate issued are restored (0.2.1) -----------------
+AI_NUMBER = "+91 12345 67890"   # a number the model wrote itself; never redacted
+PHONE_DOC = "Ravi Kumar (+91 98765 43210) asked for a refund."
+
+
+class HelplineLLM(RecordingLLM):
+    def complete(self, prompt: str, formatted: bool = False, **kw: Any) -> CompletionResponse:
+        self.prompts.append(prompt)
+        return CompletionResponse(text=f"{prompt}\nHelpline: {AI_NUMBER}")
+
+
+@pytest.fixture
+def phone_index():
+    return VectorStoreIndex.from_documents([Document(text=PHONE_DOC)], embed_model=MockEmbedding(embed_dim=8))
+
+
+def test_query_engine_leaves_model_written_numbers_alone(phone_index, client, fake):
+    llm = HelplineLLM()
+    resp = str(ObscateQueryEngine.wrap(phone_index.as_query_engine(llm=llm), client=client).query("Who?"))
+    assert "+91 98765 43210" not in "".join(llm.prompts)      # the real phone never reached the LLM
+    assert "+91 98765 43210" in resp and resp.endswith(f"Helpline: {AI_NUMBER}")
+    assert [b.get("restore_context", "")[:3] for p, b in fake.calls if p == "/v1/restore-fpe"] == ["c1."]
+
+
+def test_postprocessor_restore_leaves_model_written_numbers_alone(phone_index, client):
+    pp = ObscatePostprocessor(client=client)
+    answer = pp.restore(phone_index.as_query_engine(llm=HelplineLLM(), node_postprocessors=[pp]).query("Who?"))
+    assert "+91 98765 43210" in answer and answer.endswith(f"Helpline: {AI_NUMBER}")
+
+
+def test_without_restore_context_the_model_number_would_be_corrupted(phone_index, client):
+    pp = ObscatePostprocessor(client=client)
+    answer = phone_index.as_query_engine(llm=HelplineLLM(), node_postprocessors=[pp]).query("Who?")
+    pp._local.ctx.restore_context = None          # control: key-only restore
+    assert AI_NUMBER not in pp.restore(answer)
