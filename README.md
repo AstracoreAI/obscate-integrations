@@ -7,7 +7,7 @@ never in these packages. Docs: [obscate.com/docs](https://obscate.com/docs/).
 
 | package | one step | README |
 |---|---|---|
-| `obscate-mcp` | `uvx obscate-mcp` in any MCP client (Claude Desktop, Claude Code, Cursor). Proxy mode (unreleased) wraps another MCP server and redacts its results | [obscate-mcp/](obscate-mcp/README.md) |
+| `obscate-mcp` | `uvx obscate-mcp` in any MCP client (Claude Desktop, Claude Code, Cursor). Proxy mode (0.2.0) wraps another MCP server and redacts its results | [obscate-mcp/](obscate-mcp/README.md) |
 | `langchain-obscate` | `with_obscate(llm_or_chain)` · `create_agent(..., middleware=[ObscateMiddleware()])` | [langchain-obscate/](langchain-obscate/README.md) |
 | `llama-index-postprocessor-obscate` | `ObscateQueryEngine.wrap(index.as_query_engine())` · `ObscatePostprocessor()` | [llama-index-postprocessor-obscate/](llama-index-postprocessor-obscate/README.md) |
 
@@ -81,4 +81,4 @@ accept it, because the model carries state between tool calls. Only text you
 | A **real LLM** (Claude, `claude-haiku-5-5`) in the loop, live API: LangChain wrapper + middleware, LlamaIndex query engine, both example scripts | passing. LlamaIndex needs `anthropic<2` (upstream `llama-index-llms-anthropic` 0.13.0 breaks on anthropic 2.x; pinned in the `examples` extra) |
 | Inside **Claude Desktop** (2026-11-29): installed via `uvx obscate-mcp` in `claude_desktop_config.json`, live API, redact → restore from the Chat tab | passing: exact restore. Seen: the sentence-initial word "Email" was tagged PERSON at 0.6 (restored correctly); prefer `labels` to avoid it: a live check on 2026-11-29 scored a real name at 0.6 too, so `min_confidence` 0.7 also drops real names |
 | Inside Cursor UI | not tested |
-| **Proxy mode** (`obscate-mcp proxy`, unreleased): in-process proxy against the live API with tokenize and fpe; structured PII never reached the model, arguments restored upstream, session numbering held | passing, 2026-11-29. Not yet tried inside Claude Desktop |
+| **Proxy mode** (`obscate-mcp proxy`, 0.2.0): in-process proxy against the live API with tokenize and fpe; structured PII never reached the model, arguments restored upstream, session numbering held | passing, 2026-11-29. Not yet tried inside Claude Desktop |

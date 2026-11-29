@@ -123,9 +123,7 @@ files or secret references, use them.
 
 ## Proxy mode: redact another MCP server's results
 
-> **Unreleased.** Proxy mode is in this repository but not yet in a PyPI
-> release (`uvx obscate-mcp` is still 0.1.2, without it). Until the next
-> release, run it from a checkout (below).
+New in 0.2.0.
 
 `obscate-mcp proxy` puts Obscate between the model and **any other MCP
 server**. The model never has to remember to call `redact`:
@@ -148,16 +146,25 @@ model ◀─redacted result── obscate-mcp proxy ◀──raw result── up
   and costs no API call.
 - The six Obscate tools stay available alongside (`--no-obscate-tools` hides them).
 
-### Try it in under 5 minutes (from a checkout)
+**Cost: every proxied tool result is 1 API unit** (per 100 KB), whether or
+not it contains any PII. The free tier is 1,000 units a month at 60 a minute.
+An agent that loops over a tool (paging through files, polling a ticket
+queue) can use that up in minutes, and once it does, results are withheld
+with a quota error until the month resets. Use `--passthrough` for tools whose
+output never holds personal data, so they cost nothing.
+
+### Try it in under 5 minutes
 
 ```bash
+uvx obscate-mcp proxy --help                # check it runs; no install needed
 git clone https://github.com/AstracoreAI/obscate-integrations && cd obscate-integrations/obscate-mcp
 uv venv && uv pip install -e .              # or: python -m venv .venv && .venv/bin/pip install -e .
 export OBSCATE_API_KEY=ob_...               # free key at https://obscate.com
 .venv/bin/python examples/proxy_demo.py     # about 2 API units
 ```
 
-The demo runs `obscate-mcp proxy -- python examples/crm_server.py` exactly as
+The demo script lives in the repository, not the package, so it needs the
+clone. It runs `obscate-mcp proxy -- python examples/crm_server.py` exactly as
 an MCP client would, then plays the model. It prints what the model sees
 (`[PERSON_1], [EMAIL_1], [PHONE_1], card [CREDIT_CARD_1]`), calls
 `send_email(to="[EMAIL_1]", ...)`, and shows that the toy CRM received the
@@ -173,8 +180,8 @@ reads them:
 {
   "mcpServers": {
     "notes-redacted": {
-      "command": "/ABSOLUTE/PATH/TO/obscate-integrations/obscate-mcp/.venv/bin/obscate-mcp",
-      "args": ["proxy", "--",
+      "command": "uvx",
+      "args": ["obscate-mcp", "proxy", "--",
                "npx", "-y", "@modelcontextprotocol/server-filesystem", "/Users/you/notes"],
       "env": { "OBSCATE_API_KEY": "ob_..." }
     }
@@ -182,9 +189,7 @@ reads them:
 }
 ```
 
-After the next release, `"command": "uvx", "args": ["obscate-mcp", "proxy",
-"--", ...]` will work the same way. Environment variables you set in `env`
-reach the upstream too, **except every `OBSCATE_*` variable**: a third-party
+Environment variables you set in `env` reach the upstream too, **except every `OBSCATE_*` variable**: a third-party
 server never sees your Obscate key.
 
 ### Options
