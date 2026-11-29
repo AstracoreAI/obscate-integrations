@@ -7,7 +7,7 @@ never in these packages. Docs: [obscate.com/docs](https://obscate.com/docs/).
 
 | package | one step | README |
 |---|---|---|
-| `obscate-mcp` | `uvx obscate-mcp` in any MCP client (Claude Desktop, Claude Code, Cursor). Proxy mode (0.2.0) wraps another MCP server and redacts its results | [obscate-mcp/](obscate-mcp/README.md) |
+| `obscate-mcp` | `uvx obscate-mcp@latest` in any MCP client (Claude Desktop, Claude Code, Cursor). Proxy mode (0.2.0) wraps another MCP server and redacts its results | [obscate-mcp/](obscate-mcp/README.md) |
 | `langchain-obscate` | `with_obscate(llm_or_chain)` · `create_agent(..., middleware=[ObscateMiddleware()])` | [langchain-obscate/](langchain-obscate/README.md) |
 | `llama-index-postprocessor-obscate` | `ObscateQueryEngine.wrap(index.as_query_engine())` · `ObscatePostprocessor()` | [llama-index-postprocessor-obscate/](llama-index-postprocessor-obscate/README.md) |
 

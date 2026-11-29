@@ -74,7 +74,7 @@ never map back to a fragment of the original.
    once.
 2. **Install** with one of these:
    ```bash
-   uvx obscate-mcp --version          # no install, runs from PyPI
+   uvx obscate-mcp@latest --version   # no install, runs the latest from PyPI
    pip install obscate-mcp            # or install into an environment
    ```
 3. **Add it to your MCP client** (below), with the key in the `env` block.
@@ -91,7 +91,7 @@ never map back to a fragment of the original.
   "mcpServers": {
     "obscate": {
       "command": "uvx",
-      "args": ["obscate-mcp"],
+      "args": ["obscate-mcp@latest"],
       "env": { "OBSCATE_API_KEY": "ob_..." }
     }
   }
@@ -101,13 +101,21 @@ never map back to a fragment of the original.
 ### Claude Code
 
 ```bash
-claude mcp add obscate --env OBSCATE_API_KEY=ob_... -- uvx obscate-mcp
+claude mcp add obscate --env OBSCATE_API_KEY=ob_... -- uvx obscate-mcp@latest
 ```
 
 ### Cursor
 
 `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (per project). Use the
 same JSON block as Claude Desktop.
+
+**Restore stopped bringing back phone numbers or IDs?** Your client is
+running an old cached version: `uvx` keeps using the first version it
+downloaded unless the config says `obscate-mcp@latest`. Versions before 0.2.1
+don't send `restore_context`, so the API (correctly) leaves phones and IDs as
+written. Use `obscate-mcp@latest` in the config, then fully quit and reopen
+the client (Cmd+Q on macOS for Claude Desktop; closing the window isn't
+enough). Check what you get with `uvx obscate-mcp@latest --version`.
 
 ### Configuration
 
@@ -156,7 +164,7 @@ output never holds personal data, so they cost nothing.
 ### Try it in under 5 minutes
 
 ```bash
-uvx obscate-mcp proxy --help                # check it runs; no install needed
+uvx obscate-mcp@latest proxy --help         # check it runs; no install needed
 git clone https://github.com/AstracoreAI/obscate-integrations && cd obscate-integrations/obscate-mcp
 uv venv && uv pip install -e .              # or: python -m venv .venv && .venv/bin/pip install -e .
 export OBSCATE_API_KEY=ob_...               # free key at https://obscate.com
@@ -181,7 +189,7 @@ reads them:
   "mcpServers": {
     "notes-redacted": {
       "command": "uvx",
-      "args": ["obscate-mcp", "proxy", "--",
+      "args": ["obscate-mcp@latest", "proxy", "--",
                "npx", "-y", "@modelcontextprotocol/server-filesystem", "/Users/you/notes"],
       "env": { "OBSCATE_API_KEY": "ob_..." }
     }

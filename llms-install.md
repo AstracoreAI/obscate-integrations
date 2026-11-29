@@ -40,7 +40,7 @@ with the user's key in place of `ob_...`:
   "mcpServers": {
     "obscate": {
       "command": "uvx",
-      "args": ["obscate-mcp"],
+      "args": ["obscate-mcp@latest"],
       "env": { "OBSCATE_API_KEY": "ob_..." }
     }
   }
@@ -50,6 +50,14 @@ with the user's key in place of `ob_...`:
 Optional: `OBSCATE_BASE_URL` points the server at a different Obscate API. Leave
 it unset to use the hosted API. (A self-hosted edition is in pilot and not
 generally available.)
+
+**If restore stops bringing back phone numbers or IDs?** Your client is
+running an old cached version: `uvx` keeps using the first version it
+downloaded unless the config says `obscate-mcp@latest`. Versions before 0.2.1
+don't send `restore_context`, so the API (correctly) leaves phones and IDs as
+written. Use `obscate-mcp@latest` in the config, then fully quit and reopen
+the client (Cmd+Q on macOS for Claude Desktop; closing the window isn't
+enough). Check what you get with `uvx obscate-mcp@latest --version`.
 
 ## 4. Verify
 
