@@ -7,7 +7,7 @@ never in these packages. Docs: [obscate.com/docs](https://obscate.com/docs/).
 
 | package | one step | README |
 |---|---|---|
-| `obscate-mcp` | `uvx obscate-mcp` in any MCP client (Claude Desktop, Claude Code, Cursor) | [obscate-mcp/](obscate-mcp/README.md) |
+| `obscate-mcp` | `uvx obscate-mcp` in any MCP client (Claude Desktop, Claude Code, Cursor). Proxy mode (unreleased) wraps another MCP server and redacts its results | [obscate-mcp/](obscate-mcp/README.md) |
 | `langchain-obscate` | `with_obscate(llm_or_chain)` · `create_agent(..., middleware=[ObscateMiddleware()])` | [langchain-obscate/](langchain-obscate/README.md) |
 | `llama-index-postprocessor-obscate` | `ObscateQueryEngine.wrap(index.as_query_engine())` · `ObscatePostprocessor()` | [llama-index-postprocessor-obscate/](llama-index-postprocessor-obscate/README.md) |
 
@@ -69,7 +69,7 @@ accept it, because the model carries state between tool calls. Only text you
 
 | check | status |
 |---|---|
-| Unit tests (fake API, no network): mcp 15, langchain 17, llamaindex 13, repo 2 | passing |
+| Unit tests (fake API, no network): mcp 40 (15 tools + 25 proxy mode, incl. 2 e2e over real subprocesses/HTTP on localhost), langchain 17, llamaindex 13, repo 2 | passing |
 | `scripts/live_e2e.py` against the **real Obscate engine running locally** (obscate-api working tree, port 8765, throwaway local key): 23 checks covering MCP over a real stdio subprocess, LangChain Runnable and agent middleware, LlamaIndex query engine and postprocessor | 23/23 passing |
 | Both `examples/quickstart.py` against the local engine with the stand-in LLM | run, output as shown in the READMEs |
 | Wheels and sdists build; `twine check` passes; `uvx --from <wheel> obscate-mcp` runs in a clean environment | done |
@@ -79,5 +79,6 @@ accept it, because the model carries state between tool calls. Only text you
 | `scripts/prod_roundtrip.py` on the live API: fpe (with `key_version`), tokenize and JSON round trips, plus tenant isolation with two accounts (account 2 cannot restore account 1's tokens; hashes differ) | 8/8 passing |
 | Published to PyPI (0.1.0); clean install (`uvx obscate-mcp`, fresh `pip install` of all three, no local source) then `scripts/live_e2e.py` against the live API | 23/23 passing |
 | A **real LLM** (Claude, `claude-haiku-5-5`) in the loop, live API: LangChain wrapper + middleware, LlamaIndex query engine, both example scripts | passing. LlamaIndex needs `anthropic<2` (upstream `llama-index-llms-anthropic` 0.13.0 breaks on anthropic 2.x; pinned in the `examples` extra) |
-| Inside **Claude Desktop** (2026-11-29): installed via `uvx obscate-mcp` in `claude_desktop_config.json`, live API, redact → restore from the Chat tab | passing: exact restore. Seen: the sentence-initial word "Email" was tagged PERSON at 0.6 (restored correctly); use `min_confidence` 0.7 or `labels` to avoid |
+| Inside **Claude Desktop** (2026-11-29): installed via `uvx obscate-mcp` in `claude_desktop_config.json`, live API, redact → restore from the Chat tab | passing: exact restore. Seen: the sentence-initial word "Email" was tagged PERSON at 0.6 (restored correctly); prefer `labels` to avoid it: a live check on 2026-11-29 scored a real name at 0.6 too, so `min_confidence` 0.7 also drops real names |
 | Inside Cursor UI | not tested |
+| **Proxy mode** (`obscate-mcp proxy`, unreleased): in-process proxy against the live API with tokenize and fpe; structured PII never reached the model, arguments restored upstream, session numbering held | passing, 2026-11-29. Not yet tried inside Claude Desktop |

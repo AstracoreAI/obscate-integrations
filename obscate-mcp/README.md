@@ -121,6 +121,140 @@ files or secret references, use them.
 
 `obscate-mcp --transport streamable-http` serves over HTTP instead of stdio.
 
+## Proxy mode: redact another MCP server's results
+
+> **Unreleased.** Proxy mode is in this repository but not yet in a PyPI
+> release (`uvx obscate-mcp` is still 0.1.2, without it). Until the next
+> release, run it from a checkout (below).
+
+`obscate-mcp proxy` puts Obscate between the model and **any other MCP
+server**. The model never has to remember to call `redact`:
+
+```text
+model ──tools/call──▶ obscate-mcp proxy ──restored args──▶ upstream MCP server
+model ◀─redacted result── obscate-mcp proxy ◀──raw result── upstream MCP server
+                      (Obscate API: /v1/redact-json)
+```
+
+- It launches the upstream over stdio (`-- <command>`), or connects to a
+  streamable-HTTP one (`--upstream-url`). It re-exposes the upstream's tools
+  under the same names, descriptions and input schemas.
+- Every result goes through one `/v1/redact-json` call before the model sees
+  it: text blocks, JSON inside text blocks, `structuredContent`, embedded text
+  resources, and **error** results. That is 1 API unit per tool call up to
+  100 KB.
+- Placeholders in the model's tool arguments are put back before the call is
+  forwarded, so the upstream gets real values. This is a local substitution
+  and costs no API call.
+- The six Obscate tools stay available alongside (`--no-obscate-tools` hides them).
+
+### Try it in under 5 minutes (from a checkout)
+
+```bash
+git clone https://github.com/AstracoreAI/obscate-integrations && cd obscate-integrations/obscate-mcp
+uv venv && uv pip install -e .              # or: python -m venv .venv && .venv/bin/pip install -e .
+export OBSCATE_API_KEY=ob_...               # free key at https://obscate.com
+.venv/bin/python examples/proxy_demo.py     # about 2 API units
+```
+
+The demo runs `obscate-mcp proxy -- python examples/crm_server.py` exactly as
+an MCP client would, then plays the model. It prints what the model sees
+(`[PERSON_1], [EMAIL_1], [PHONE_1], card [CREDIT_CARD_1]`), calls
+`send_email(to="[EMAIL_1]", ...)`, and shows that the toy CRM received the
+real address.
+
+### Claude Desktop
+
+Wrap any stdio server by putting its command after `--`. Here it wraps the
+reference filesystem server, so file contents are redacted before Claude
+reads them:
+
+```json
+{
+  "mcpServers": {
+    "notes-redacted": {
+      "command": "/ABSOLUTE/PATH/TO/obscate-integrations/obscate-mcp/.venv/bin/obscate-mcp",
+      "args": ["proxy", "--",
+               "npx", "-y", "@modelcontextprotocol/server-filesystem", "/Users/you/notes"],
+      "env": { "OBSCATE_API_KEY": "ob_..." }
+    }
+  }
+}
+```
+
+After the next release, `"command": "uvx", "args": ["obscate-mcp", "proxy",
+"--", ...]` will work the same way. Environment variables you set in `env`
+reach the upstream too, **except every `OBSCATE_*` variable**: a third-party
+server never sees your Obscate key.
+
+### Options
+
+Each option is a flag or an environment variable. Flags win.
+
+| flag | env var | default | |
+|---|---|---|---|
+| `--strategy` | `OBSCATE_PROXY_STRATEGY` | `tokenize` | `tokenize` or `fpe` (restorable), `mask` or `hash` (one-way, nothing is restored) |
+| `--labels` | `OBSCATE_PROXY_LABELS` | all | comma-separated, e.g. `EMAIL,PHONE,CREDIT_CARD` |
+| `--min-confidence` | `OBSCATE_PROXY_MIN_CONFIDENCE` | `0.0` | see the caveat below before raising it |
+| `--passthrough` | `OBSCATE_PROXY_PASSTHROUGH` | none | comma-separated upstream tool names left **untouched**: no redaction, no restore |
+| `--resources` | `OBSCATE_PROXY_RESOURCES=1` | off | also proxy upstream resources (text contents redacted) |
+| `--allow-binary` | `OBSCATE_PROXY_ALLOW_BINARY=1` | off | pass images, audio and blobs through. By default they are replaced with a "withheld" note because they can't be redacted |
+| `--max-tokens` | `OBSCATE_PROXY_MAX_TOKENS` | `10000` | cap on placeholders remembered for restore |
+| `--upstream-stderr` | `OBSCATE_PROXY_UPSTREAM_STDERR` | `inherit` | `discard` drops a launched upstream's stderr (see Privacy) |
+| `--no-obscate-tools` | `OBSCATE_PROXY_NO_OBSCATE_TOOLS=1` | off | expose only the upstream's tools |
+| `--upstream-url URL` | | | streamable-HTTP upstream instead of `-- <command>` |
+
+**Confidence caveat.** In a live check on 2026-11-29, a real name ("Ravi
+Kumar") was detected as PERSON at **0.6**, the same score as the known
+false positive on a sentence-initial "Email". So `--min-confidence 0.7`
+silences that false positive but also lets real names through. To cut noise,
+prefer `--labels`.
+
+### Why `tokenize` is the default here
+
+The plain `redact` tool defaults to `fpe`. The proxy defaults to `tokenize`
+because it restores **every** tool call the model makes, automatically, with
+no person checking:
+
+- A placeholder like `[EMAIL_3]` is plainly not a real value. Models copy it
+  verbatim, and in our measurements they never split it (see the partial-values
+  table above).
+- An `fpe` value looks real. Under a map-free fpe restore, an email address
+  the model *invents* would be decrypted into a different, real-looking address
+  and sent upstream.
+
+So in **both** restorable strategies the proxy restores from a session map of
+values it issued on the way in. It never decrypts whatever the model wrote.
+With `--strategy fpe` that map is built from the redact response, so an
+invented value is forwarded unchanged. The API numbers tokenize placeholders
+per request (every response starts at `[EMAIL_1]`). The proxy renumbers them
+per session, so `[EMAIL_2]` in the third result still means the same person
+as `[EMAIL_2]` in the first.
+
+### Limits (read before relying on it)
+
+- **Detection limits apply.** Structured IDs are near-perfect. Names and
+  places are best-effort, so an NER miss reaches the model unredacted.
+- **Only tool results (and, with `--resources`, resource contents) are
+  redacted.** The upstream's tool names, descriptions, server instructions
+  and resource names and URIs pass through as they are.
+- `outputSchema` is **dropped** from re-exposed tools. Redaction can change a
+  value's type or format (a numeric phone number becomes `"[PHONE_1]"`), and a
+  client validating against the original schema would reject the result.
+- If the Obscate API is unreachable or over quota, the result is **withheld**
+  and the model gets an error. It never gets the raw output. Upstream protocol
+  errors are passed through with their message redacted.
+- A placeholder evicted by `--max-tokens` (least recently used first) is
+  forwarded as literal text. Placeholders are never reused for a different
+  value.
+- A JSON text block is re-serialized after redaction, so whitespace may
+  change. Integers that fpe kept numeric are restored only if they have 6 or
+  more digits.
+- No list-changed notifications are forwarded. Tool and resource lists are
+  re-fetched on every list request.
+- The partial-values limitation above still applies to anything the model
+  writes for a person to read.
+
 ## Example agent flow
 
 The agent has a customer record and must create a ticket in a third-party
@@ -163,6 +297,17 @@ replaces tokens that appear in the map. See [strategies](https://obscate.com/doc
 - The server never logs, prints or stores the text, the detected values or
   the token map. Errors carry the HTTP status and the API's fixed message
   only. This is enforced by `tests/test_server.py::test_privacy_*`.
+- Proxy mode has the same rule. The session map of placeholders lives in
+  memory only, is bounded, is hidden from `repr()`, and is gone when the
+  process exits. Canary values are checked against logs, stdout, stderr and
+  the working directory by `tests/test_proxy.py::test_privacy_*`, and by
+  `tests/test_proxy_e2e.py` against the real CLI's stderr.
+- What the proxy can't control: a launched upstream writes its own stderr,
+  and by default that goes to the same place as ours (in Claude Desktop, the
+  MCP log file). Some servers log the data they handle, and the reference
+  Python SDK logs a failing tool's error message. `--upstream-stderr discard`
+  drops it. The upstream also sees the real values it was always going to
+  see. The proxy protects the model's context, not the upstream.
 - `redact` and `detect` do not echo the original values back into the model's
   context (`detect` can with `include_values: true`).
 - The Obscate API has the same contract on its side: it does not log or store
@@ -173,7 +318,7 @@ replaces tokens that appear in the map. See [strategies](https://obscate.com/doc
 ## Develop
 
 ```bash
-pip install -e '.[test]' && pytest -q      # unit tests against an in-process fake API
+pip install -e '.[test]' && pytest -q      # unit tests (fake API, fake upstream) + proxy e2e over real stdio
 OBSCATE_API_KEY=ob_... python ../scripts/live_e2e.py mcp   # real end-to-end against the live API
 ```
 

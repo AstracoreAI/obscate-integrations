@@ -193,7 +193,13 @@ def build_server(client: ObscateClient | None = None) -> MCPServer:
 
 def main() -> None:
     import argparse
-    p = argparse.ArgumentParser(prog="obscate-mcp", description="Obscate PII redaction MCP server")
+    import sys
+    if sys.argv[1:2] == ["proxy"]:
+        from .proxy import main as proxy_main
+        proxy_main(sys.argv[2:])
+        return
+    p = argparse.ArgumentParser(prog="obscate-mcp", description="Obscate PII redaction MCP server",
+                                epilog="proxy mode: obscate-mcp proxy --help")
     p.add_argument("--transport", choices=["stdio", "streamable-http"], default="stdio")
     p.add_argument("--version", action="version", version=f"obscate-mcp {__version__}")
     args = p.parse_args()
