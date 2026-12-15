@@ -9,7 +9,7 @@ description = "MCP server for Obscate: reversible PII redaction (redact, restore
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
-authors = [{ name = "Skycast" }]
+authors = [{ name = "Astracore AI Technologies Private Limited" }]
 keywords = ["mcp", "pii", "redaction", "privacy", "llm", "agents", "dpdp", "gdpr"]
 classifiers = [
   "Programming Language :: Python :: 3",

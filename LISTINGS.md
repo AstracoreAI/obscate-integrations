@@ -42,7 +42,7 @@
 # Original plan (kept for reference)
 
 Nothing in this folder has been uploaded, published or submitted anywhere.
-Every step below needs the owner (Skycast) to do or approve it.
+Every step below needs the owner (Astracore AI Technologies Private Limited) to do or approve it.
 
 ## 0.2.1 (2026-11-29)
 
